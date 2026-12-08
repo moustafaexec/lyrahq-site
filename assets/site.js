@@ -212,6 +212,9 @@
   });
 
   skipBtn.addEventListener('click', function () {
+    // Lecture automatique bloquée (mode Économie d'énergie de l'iPhone, réglage du navigateur) :
+    // le premier toucher lance le film au lieu de le passer.
+    if (!started && !still) { play(); arm(); return; }
     try { video.pause(); } catch (e) {}
     toNoir(true);
   });
@@ -462,4 +465,15 @@
     if (document.hidden) { try { video.pause(); } catch (e) {} }
     else if (state.phase !== 'noir' || state.under) { play(); }
   });
+
+  // Même cas, une fois passé au logo : le premier geste fait jouer la boucle.
+  var GESTES = ['touchend', 'click', 'keydown'];
+  function finGestes() { GESTES.forEach(function (ev) { document.removeEventListener(ev, debloque, true); }); }
+  function debloque(e) {
+    if (still || !video.paused) { finGestes(); return; }
+    if (state.phase === 'film' && e.target === skipBtn) return;   // le bouton du film s'en charge
+    finGestes();
+    play();
+  }
+  GESTES.forEach(function (ev) { document.addEventListener(ev, debloque, true); });
 })();
