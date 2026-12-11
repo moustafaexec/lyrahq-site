@@ -21,6 +21,7 @@ html,body{margin:0;background:#000812}
 .lg-sub{margin:20px 0 0;font-size:16px;line-height:1.6;color:#A9B0BA}
 .lg h2{margin:52px 0 14px;font-size:17px;line-height:1.35;font-weight:600;letter-spacing:-0.005em;color:#F4F9FF}
 .lg p,.lg li{margin:0;font-size:16px;line-height:1.65;color:#E0E5EB}
+.lg .lg-sub{margin-top:20px}
 .lg p+p{margin-top:12px}
 .lg ul,.lg ol{margin:0;padding-left:1.3em}
 .lg li{padding-left:.2em}

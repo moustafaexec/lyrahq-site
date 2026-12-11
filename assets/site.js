@@ -81,7 +81,9 @@
   var portrait = window.matchMedia('(orientation: portrait)');
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var saveData = !!(navigator.connection && navigator.connection.saveData);
-  var still = reduce || saveData;   // pas de film qui bouge : le logo sur l'image floue
+  // Connexion lente annoncée par le navigateur (2G, 3G) : le film ne tiendrait pas sans s'arrêter. Le logo sur l'image floue.
+  var slowNet = !!(navigator.connection && /(^|-)(2g|3g)$/.test(navigator.connection.effectiveType || ''));
+  var still = reduce || saveData || slowNet;   // pas de film qui bouge : le logo sur l'image floue
 
   var film = null;
   var started = false;
@@ -90,7 +92,7 @@
   var t = {};
 
   function clearAll() {
-    ['fallback', 'under', 'loop', 'hold', 'reveal'].forEach(function (k) { if (t[k]) clearTimeout(t[k]); t[k] = null; });
+    ['fallback', 'under', 'loop', 'hold', 'reveal', 'stall'].forEach(function (k) { if (t[k]) clearTimeout(t[k]); t[k] = null; });
   }
   function play() {
     try { var p = video.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {}
@@ -128,8 +130,10 @@
     if (isFilm) logoWrap.classList.remove('on'); else logoWrap.classList.add('on');
     logoWrap.style.opacity = isFilm ? 0 : 1;
     logoWrap.style.transform = 'scale(' + (isFilm ? 1.04 : 1) + ')';
-    logoBtn.style.pointerEvents = isFilm ? 'none' : 'auto';
-    logoBtn.tabIndex = isFilm ? -1 : 0;
+    var inert = still && (reduce || saveData || !slowNet);
+    logoBtn.style.pointerEvents = (isFilm || inert) ? 'none' : 'auto';
+    logoBtn.tabIndex = (isFilm || inert) ? -1 : 0;
+    if (inert) logoBtn.setAttribute('aria-hidden', 'true'); else logoBtn.removeAttribute('aria-hidden');
     skipBtn.style.pointerEvents = isFilm ? 'auto' : 'none';
     skipBtn.tabIndex = isFilm ? 0 : -1;
 
@@ -185,7 +189,18 @@
   video.setAttribute('muted', '');
   video.setAttribute('playsinline', '');
 
+  // Le film s'arrête pour charger 3 secondes en tout (une longue attente ou plusieurs courtes) : on n'attend pas sur une image
+  // qui saute, on passe au logo et à la boucle floue. Le compte repart à chaque lecture du film depuis le début.
+  var waited = 0, waitFrom = 0;
+  function stallReset() { waited = 0; waitFrom = 0; if (t.stall) { clearTimeout(t.stall); t.stall = null; } }
+  video.addEventListener('waiting', function () {
+    if (state.phase !== 'film' || !started || waitFrom) return;
+    waitFrom = Date.now();
+    t.stall = setTimeout(function () { if (state.phase === 'film') { stallReset(); toNoir(true); } }, Math.max(0, 3000 - waited));
+  });
   video.addEventListener('playing', function () {
+    if (waitFrom) { waited += Date.now() - waitFrom; waitFrom = 0; }
+    if (t.stall) { clearTimeout(t.stall); t.stall = null; }
     started = true;
     if (!revealed) { revealed = true; render(); }
   });
@@ -219,7 +234,12 @@
     toNoir(true);
   });
   logoBtn.addEventListener('click', function () {
-    if (still) return;
+    // Connexion lente : le logo lance quand même le film, à la demande. Mouvement réduit ou économie de données : rien ne bouge.
+    if (still) {
+      if (!slowNet || reduce || saveData) return;
+      still = false; load(film || pick());
+    }
+    stallReset();
     clearAll();
     started = false;
     set({ phase: 'film', under: false, focus: false, dip: false });
@@ -314,7 +334,7 @@
       ['name', 'email', 'role'].forEach(function (n) { form.elements[n].setAttribute('aria-invalid', bad.indexOf(n) >= 0 ? 'true' : 'false'); });
       if (bad.length) { msg.textContent = IV.errFields; form.elements[bad[0]].focus(); return; }
       msg.textContent = '';
-      if (d.company || Date.now() - openedAt < 2500) { done(); return; }   // robot : on fait comme si
+      if (d.company || Date.now() - openedAt < 1200) { done(); return; }   // robot : on fait comme si (1,2 s : un humain avec saisie automatique reste au-dessus)
       if (!ENDPOINT) {
         var b = (fr ? 'Nom : ' : 'Name: ') + d.name + '\n' + (fr ? 'E-mail : ' : 'Email: ') + d.email + '\n' + (fr ? 'Ce que je fais : ' : 'What I do: ') + d.role + '\n' + (fr ? 'Lien : ' : 'Link: ') + (d.link || '') + '\n';
         window.location.href = 'mailto:' + MAIL + '?subject=' + enc(T.subject) + '&body=' + enc(b);
